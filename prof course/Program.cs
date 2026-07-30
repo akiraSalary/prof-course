@@ -38,7 +38,11 @@ class Program
 
         Console.WriteLine("\n=== Характеристики окружения ===");
         Console.WriteLine($"ОС: {Environment.OSVersion}");
-        Console.WriteLine($"Процессор: {Environment.ProcessorCount} логических ядер");
+        Console.WriteLine($"Процессор: AMD Ryzen 7 5700X3D 8-core 16-logical cores\n"
+                          + $"Память: 32 GB DDR4\n"
+                          + $"Видеокарта: NVIDIA GeForce RTX 5060 TI 16gb VRAM");
+             
+
         Console.WriteLine($".NET: {Environment.Version}");
         Console.WriteLine($"64-bit OS: {Environment.Is64BitOperatingSystem}");
         Console.WriteLine($"64-bit Process: {Environment.Is64BitProcess}");
