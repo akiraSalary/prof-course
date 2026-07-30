@@ -1,104 +1,116 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
+using System.Threading;
 
 class Program
 {
-    static async Task Main(string[] args)
+    static void Main(string[] args)
     {
+        Console.WriteLine("=== Многопоточный проект: Сумма элементов массива ===\n");
+
+        int[] sizes = { 100_000, 1_000_000, 10_000_000 };
 
         
-        string[] threeFiles = new[]
+        Console.WriteLine("| Размер массива | Последовательно (мс) | Thread (мс) | LINQ (мс) |");
+        Console.WriteLine("|----------------|----------------------|-------------|-----------|");
+
+        foreach (int size in sizes)
         {
-            "file1.txt",
-            "file2.txt",
-            "file3.txt"
-        };
+            
+            int[] array = new int[size];
+            Random rnd = new Random(42); 
+            for (int i = 0; i < size; i++)
+                array[i] = rnd.Next(1, 100);
 
-        
-        CreateTestFiles(threeFiles);
+            
+            long sequentialTime = MeasureSequential(array);
 
-        Console.WriteLine(" Подсчёт пробелов в 3 файлах параллельно:");
-        int totalSpaces3 = await CountSpacesInThreeFilesAsync(threeFiles);
-        Console.WriteLine($"   Общее количество пробелов в 3 файлах: {totalSpaces3}\n");
+            
+            long threadTime = MeasureWithThreads(array);
 
-        
-        Console.WriteLine(" Подсчёт пробелов во всех файлах текущей папки:");
+            
+            long linqTime = MeasureWithLinq(array);
 
-        var sw = new Stopwatch();
-        sw.Start();
+            Console.WriteLine($"| {size,14:N0} | {sequentialTime,20} | {threadTime,11} | {linqTime,9} |");
+        }
 
-        int totalSpacesAll = await CountSpacesInDirectoryAsync(Directory.GetCurrentDirectory());
+        Console.WriteLine("\n=== Характеристики окружения ===");
+        Console.WriteLine($"ОС: {Environment.OSVersion}");
+        Console.WriteLine($"Процессор: {Environment.ProcessorCount} логических ядер");
+        Console.WriteLine($".NET: {Environment.Version}");
+        Console.WriteLine($"64-bit OS: {Environment.Is64BitOperatingSystem}");
+        Console.WriteLine($"64-bit Process: {Environment.Is64BitProcess}");
+    }
+
+    
+    static long MeasureSequential(int[] array)
+    {
+        var sw = Stopwatch.StartNew();
+
+        long sum = 0;
+        for (int i = 0; i < array.Length; i++)
+            sum += array[i];
 
         sw.Stop();
-
-        Console.WriteLine($"   Общее количество пробелов во всех файлах: {totalSpacesAll}");
-        Console.WriteLine($"   Время выполнения: {sw.ElapsedMilliseconds} мс");
-    }
-
-   // v 1 files
-    static async Task<int> CountSpacesInFileAsync(string filePath)
-    {
-        
-        string content = await File.ReadAllTextAsync(filePath);
-
-        
-        int spaces = content.Count(c => c == ' ');
-
-        Console.WriteLine($"   Файл: {Path.GetFileName(filePath)} → пробелов: {spaces}");
-        return spaces;
-    }
-
-    // vo vseh files
-    static async Task<int> CountSpacesInThreeFilesAsync(string[] files)
-    {
-        
-        Task<int>[] tasks = files
-            .Select(file => CountSpacesInFileAsync(file))
-            .ToArray();
-
        
-        int[] results = await Task.WhenAll(tasks);
-
-       
-        return results.Sum();
+        if (sum < 0) Console.WriteLine(sum);
+        return sw.ElapsedMilliseconds;
     }
 
-    //all in one async
-    static async Task<int> CountSpacesInDirectoryAsync(string directoryPath)
+    
+    static long MeasureWithThreads(int[] array)
     {
-        
-        string[] files = Directory.GetFiles(directoryPath);
+        var sw = Stopwatch.StartNew();
 
-        
-        Task<int>[] tasks = files
-            .Select(file => CountSpacesInFileAsync(file))
-            .ToArray();
+        int threadCount = Environment.ProcessorCount; 
+        int chunkSize = array.Length / threadCount;
 
-        // Ждём все
-        int[] results = await Task.WhenAll(tasks);
+        long[] partialSums = new long[threadCount];
+        List<Thread> threads = new List<Thread>();
 
-        return results.Sum();
-    }
-
-   
-    static void CreateTestFiles(string[] fileNames)
-    {
-        string[] contents = new[]
+        for (int t = 0; t < threadCount; t++)
         {
-            "Hello world this is a test file with some spaces",
-            "Another file  with  more   spaces here",
-            "Third file without many spaces"
-        };
+            int threadIndex = t; 
+            int start = threadIndex * chunkSize;
+            int end = (threadIndex == threadCount - 1) ? array.Length : start + chunkSize;
 
-        for (int i = 0; i < fileNames.Length; i++)
-        {
-            if (!File.Exists(fileNames[i]))
+            Thread thread = new Thread(() =>
             {
-                File.WriteAllText(fileNames[i], contents[i]);
-            }
+                long localSum = 0;
+                for (int i = start; i < end; i++)
+                    localSum += array[i];
+                partialSums[threadIndex] = localSum;
+            });
+
+            threads.Add(thread);
+            thread.Start();
         }
+
+        
+        foreach (var thread in threads)
+            thread.Join();
+
+        
+        long totalSum = 0;
+        foreach (var s in partialSums)
+            totalSum += s;
+
+        sw.Stop();
+        if (totalSum < 0) Console.WriteLine(totalSum);
+        return sw.ElapsedMilliseconds;
+    }
+
+    
+    static long MeasureWithLinq(int[] array)
+    {
+        var sw = Stopwatch.StartNew();
+
+        long sum = array.AsParallel().Sum(x => (long)x);
+
+        sw.Stop();
+        if (sum < 0) Console.WriteLine(sum);
+        return sw.ElapsedMilliseconds;
     }
 }
