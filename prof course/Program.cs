@@ -1,120 +1,209 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Linq;
-using System.Threading;
 
-class Program
+namespace PrototypePattern
 {
-    static void Main(string[] args)
+    
+    // 1. Пользовательский генерик-интерфейс IMyCloneable
+    
+    public interface IMyCloneable<T>
     {
-        Console.WriteLine("=== Многопоточный проект: Сумма элементов массива ===\n");
-
-        int[] sizes = { 100_000, 1_000_000, 10_000_000 };
-
-        
-        Console.WriteLine("| Размер массива | Последовательно (мс) | Thread (мс) | LINQ (мс) |");
-        Console.WriteLine("|----------------|----------------------|-------------|-----------|");
-
-        foreach (int size in sizes)
-        {
-            
-            int[] array = new int[size];
-            Random rnd = new Random(42); 
-            for (int i = 0; i < size; i++)
-                array[i] = rnd.Next(1, 100);
-
-            
-            long sequentialTime = MeasureSequential(array);
-
-            
-            long threadTime = MeasureWithThreads(array);
-
-            
-            long linqTime = MeasureWithLinq(array);
-
-            Console.WriteLine($"| {size,14:N0} | {sequentialTime,20} | {threadTime,11} | {linqTime,9} |");
-        }
-
-        Console.WriteLine("\n=== Характеристики окружения ===");
-        Console.WriteLine($"ОС: {Environment.OSVersion}");
-        Console.WriteLine($"Процессор: AMD Ryzen 7 5700X3D 8-core 16-logical cores\n"
-                          + $"Память: 32 GB DDR4\n"
-                          + $"Видеокарта: NVIDIA GeForce RTX 5060 TI 16gb VRAM");
-             
-
-        Console.WriteLine($".NET: {Environment.Version}");
-        Console.WriteLine($"64-bit OS: {Environment.Is64BitOperatingSystem}");
-        Console.WriteLine($"64-bit Process: {Environment.Is64BitProcess}");
+        T Clone();
     }
 
+   
+    // 2. Базовый класс Animal
     
-    static long MeasureSequential(int[] array)
+    public class Animal : IMyCloneable<Animal>, ICloneable
     {
-        var sw = Stopwatch.StartNew();
+        public string Name { get; set; }
+        public int Age { get; set; }
 
-        long sum = 0;
-        for (int i = 0; i < array.Length; i++)
-            sum += array[i];
+        public Animal(string name, int age)
+        {
+            Name = name;
+            Age = age;
+        }
 
-        sw.Stop();
        
-        if (sum < 0) Console.WriteLine(sum);
-        return sw.ElapsedMilliseconds;
-    }
-
-    
-    static long MeasureWithThreads(int[] array)
-    {
-        var sw = Stopwatch.StartNew();
-
-        int threadCount = Environment.ProcessorCount; 
-        int chunkSize = array.Length / threadCount;
-
-        long[] partialSums = new long[threadCount];
-        List<Thread> threads = new List<Thread>();
-
-        for (int t = 0; t < threadCount; t++)
+        protected Animal(Animal other)
         {
-            int threadIndex = t; 
-            int start = threadIndex * chunkSize;
-            int end = (threadIndex == threadCount - 1) ? array.Length : start + chunkSize;
+            Name = other.Name;
+            Age = other.Age;
+        }
 
-            Thread thread = new Thread(() =>
-            {
-                long localSum = 0;
-                for (int i = start; i < end; i++)
-                    localSum += array[i];
-                partialSums[threadIndex] = localSum;
-            });
-
-            threads.Add(thread);
-            thread.Start();
+        public virtual Animal Clone()
+        {
+            return new Animal(this);
         }
 
         
-        foreach (var thread in threads)
-            thread.Join();
+        object ICloneable.Clone()
+        {
+            return Clone();
+        }
 
-        
-        long totalSum = 0;
-        foreach (var s in partialSums)
-            totalSum += s;
-
-        sw.Stop();
-        if (totalSum < 0) Console.WriteLine(totalSum);
-        return sw.ElapsedMilliseconds;
+        public override string ToString()
+        {
+            return $"Animal: Name={Name}, Age={Age}";
+        }
     }
 
     
-    static long MeasureWithLinq(int[] array)
+    //3. Mammal ( от Animal)
+   
+    public class Mammal : Animal, IMyCloneable<Mammal>
     {
-        var sw = Stopwatch.StartNew();
+        public bool HasFur { get; set; }
 
-        long sum = array.AsParallel().Sum(x => (long)x);
+        public Mammal(string name, int age, bool hasFur)
+            : base(name, age)
+        {
+            HasFur = hasFur;
+        }
 
-        sw.Stop();
-        if (sum < 0) Console.WriteLine(sum);
-        return sw.ElapsedMilliseconds;
+        protected Mammal(Mammal other)
+            : base(other) 
+        {
+            HasFur = other.HasFur;
+        }
+
+        public override Animal Clone()
+        {
+            return new Mammal(this);
+        }
+
+        
+        Mammal IMyCloneable<Mammal>.Clone()
+        {
+            return new Mammal(this);
+        }
+
+        public override string ToString()
+        {
+            return $"Mammal: Name={Name}, Age={Age}, HasFur={HasFur}";
+        }
+    }
+
+    
+    // 4. Dog (от Mammal)
+    
+    public class Dog : Mammal, IMyCloneable<Dog>
+    {
+        public string Breed { get; set; }
+
+        public Dog(string name, int age, bool hasFur, string breed)
+            : base(name, age, hasFur)
+        {
+            Breed = breed;
+        }
+
+        protected Dog(Dog other)
+            : base(other) 
+        {
+            Breed = other.Breed;
+        }
+
+        public override Animal Clone()
+        {
+            return new Dog(this);
+        }
+
+        Dog IMyCloneable<Dog>.Clone()
+        {
+            return new Dog(this);
+        }
+
+        public override string ToString()
+        {
+            return $"Dog: Name={Name}, Age={Age}, HasFur={HasFur}, Breed={Breed}";
+        }
+    }
+
+    
+    // 5. Puppy (от Dog)
+   
+    public class Puppy : Dog, IMyCloneable<Puppy>
+    {
+        public int EnergyLevel { get; set; }
+
+        public Puppy(string name, int age, bool hasFur, string breed, int energyLevel)
+            : base(name, age, hasFur, breed)
+        {
+            EnergyLevel = energyLevel;
+        }
+
+        protected Puppy(Puppy other)
+            : base(other) 
+        {
+            EnergyLevel = other.EnergyLevel;
+        }
+
+        public override Animal Clone()
+        {
+            return new Puppy(this);
+        }
+
+        Puppy IMyCloneable<Puppy>.Clone()
+        {
+            return new Puppy(this);
+        }
+
+        public override string ToString()
+        {
+            return $"Puppy: Name={Name}, Age={Age}, HasFur={HasFur}, Breed={Breed}, EnergyLevel={EnergyLevel}";
+        }
+    }
+
+   
+    // 6. Демонстрация и тесты
+    
+    class Program
+    {
+        static void Main(string[] args)
+        {
+            Console.WriteLine("=== Демонстрация паттерна «Прототип» ===\n");
+
+           
+            Puppy original = new Puppy("Бобик", 1, true, "Корги", 95);
+            Console.WriteLine("Оригинал:");
+            Console.WriteLine(original);
+            Console.WriteLine();
+
+            // Клонирование через IMyCloneable
+            Puppy cloneMy = ((IMyCloneable<Puppy>)original).Clone();
+            Console.WriteLine("Клон через IMyCloneable<Puppy>:");
+            Console.WriteLine(cloneMy);
+            Console.WriteLine();
+
+            // Клонирование через ICloneable
+            Puppy cloneStd = (Puppy)((ICloneable)original).Clone();
+            Console.WriteLine("Клон через ICloneable:");
+            Console.WriteLine(cloneStd);
+            Console.WriteLine();
+
+            // Проверка на разность
+            Console.WriteLine("=== Проверка независимости объектов ===");
+            Console.WriteLine($"original == cloneMy ? {ReferenceEquals(original, cloneMy)}");
+            Console.WriteLine($"original == cloneStd ? {ReferenceEquals(original, cloneStd)}");
+            Console.WriteLine();
+
+            // Изменяем клон и убеждаемся, что оригинал не изменился
+            cloneMy.Name = "Шарик";
+            cloneMy.EnergyLevel = 50;
+            cloneMy.Breed = "Лабрадор";
+
+            Console.WriteLine("После изменения клона:");
+            Console.WriteLine("Оригинал: " + original);
+            Console.WriteLine("Клон:     " + cloneMy);
+            Console.WriteLine();
+
+            // Тест полиморфного клонирования
+            Console.WriteLine("=== Полиморфное клонирование ===");
+            Animal animalRef = original;
+            Animal polyClone = animalRef.Clone();
+            Console.WriteLine("Клон через Animal.Clone():");
+            Console.WriteLine(polyClone);
+            Console.WriteLine($"Тип клона: {polyClone.GetType().Name}");
+        }
     }
 }
