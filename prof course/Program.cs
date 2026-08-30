@@ -1,209 +1,171 @@
 ﻿using System;
 
-namespace PrototypePattern
+namespace GuessNumberSolid
 {
-    
-    // 1. Пользовательский генерик-интерфейс IMyCloneable
-    
-    public interface IMyCloneable<T>
+
+    // 1 settings
+
+    public interface IGameSettings
     {
-        T Clone();
+        int MinNumber { get; }
+        int MaxNumber { get; }
+        int MaxAttempts { get; }
     }
 
-   
-    // 2. Базовый класс Animal
-    
-    public class Animal : IMyCloneable<Animal>, ICloneable
+    public class GameSettings : IGameSettings
     {
-        public string Name { get; set; }
-        public int Age { get; set; }
+        public int MinNumber { get; }
+        public int MaxNumber { get; }
+        public int MaxAttempts { get; }
 
-        public Animal(string name, int age)
+        public GameSettings(int minNumber, int maxNumber, int maxAttempts)
         {
-            Name = name;
-            Age = age;
-        }
+            if (minNumber >= maxNumber)
+                throw new ArgumentException("MinNumber должен быть меньше MaxNumber");
+            if (maxAttempts <= 0)
+                throw new ArgumentException("MaxAttempts должен быть больше 0");
 
-       
-        protected Animal(Animal other)
-        {
-            Name = other.Name;
-            Age = other.Age;
-        }
-
-        public virtual Animal Clone()
-        {
-            return new Animal(this);
-        }
-
-        
-        object ICloneable.Clone()
-        {
-            return Clone();
-        }
-
-        public override string ToString()
-        {
-            return $"Animal: Name={Name}, Age={Age}";
-        }
-    }
-
-    
-    //3. Mammal ( от Animal)
-   
-    public class Mammal : Animal, IMyCloneable<Mammal>
-    {
-        public bool HasFur { get; set; }
-
-        public Mammal(string name, int age, bool hasFur)
-            : base(name, age)
-        {
-            HasFur = hasFur;
-        }
-
-        protected Mammal(Mammal other)
-            : base(other) 
-        {
-            HasFur = other.HasFur;
-        }
-
-        public override Animal Clone()
-        {
-            return new Mammal(this);
-        }
-
-        
-        Mammal IMyCloneable<Mammal>.Clone()
-        {
-            return new Mammal(this);
-        }
-
-        public override string ToString()
-        {
-            return $"Mammal: Name={Name}, Age={Age}, HasFur={HasFur}";
-        }
-    }
-
-    
-    // 4. Dog (от Mammal)
-    
-    public class Dog : Mammal, IMyCloneable<Dog>
-    {
-        public string Breed { get; set; }
-
-        public Dog(string name, int age, bool hasFur, string breed)
-            : base(name, age, hasFur)
-        {
-            Breed = breed;
-        }
-
-        protected Dog(Dog other)
-            : base(other) 
-        {
-            Breed = other.Breed;
-        }
-
-        public override Animal Clone()
-        {
-            return new Dog(this);
-        }
-
-        Dog IMyCloneable<Dog>.Clone()
-        {
-            return new Dog(this);
-        }
-
-        public override string ToString()
-        {
-            return $"Dog: Name={Name}, Age={Age}, HasFur={HasFur}, Breed={Breed}";
-        }
-    }
-
-    
-    // 5. Puppy (от Dog)
-   
-    public class Puppy : Dog, IMyCloneable<Puppy>
-    {
-        public int EnergyLevel { get; set; }
-
-        public Puppy(string name, int age, bool hasFur, string breed, int energyLevel)
-            : base(name, age, hasFur, breed)
-        {
-            EnergyLevel = energyLevel;
-        }
-
-        protected Puppy(Puppy other)
-            : base(other) 
-        {
-            EnergyLevel = other.EnergyLevel;
-        }
-
-        public override Animal Clone()
-        {
-            return new Puppy(this);
-        }
-
-        Puppy IMyCloneable<Puppy>.Clone()
-        {
-            return new Puppy(this);
-        }
-
-        public override string ToString()
-        {
-            return $"Puppy: Name={Name}, Age={Age}, HasFur={HasFur}, Breed={Breed}, EnergyLevel={EnergyLevel}";
+            MinNumber = minNumber;
+            MaxNumber = maxNumber;
+            MaxAttempts = maxAttempts;
         }
     }
 
    
-    // 6. Демонстрация и тесты
+    // 2 number generation
+    
+    public interface INumberGenerator
+    {
+        int Generate(int min, int max);
+    }
+
+    public class RandomNumberGenerator : INumberGenerator
+    {
+        private readonly Random _random = new Random();
+
+        public int Generate(int min, int max)
+        {
+            return _random.Next(min, max + 1);
+        }
+    }
+
+    // Пример расширения без изменения существующего кода 
+    public class FixedNumberGenerator : INumberGenerator
+    {
+        private readonly int _fixedNumber;
+        public FixedNumberGenerator(int fixedNumber) => _fixedNumber = fixedNumber;
+        public int Generate(int min, int max) => _fixedNumber;
+    }
+
+    
+    // 3 Ввод / Вывод
+   
+    public interface IInputProvider
+    {
+        int ReadNumber();
+    }
+
+    public interface IOutputProvider
+    {
+        void WriteMessage(string message);
+        void WriteLine(string message);
+    }
+
+    public class ConsoleInputProvider : IInputProvider
+    {
+        public int ReadNumber()
+        {
+            while (true)
+            {
+                string input = Console.ReadLine();
+                if (int.TryParse(input, out int number))
+                    return number;
+
+                Console.WriteLine("Пожалуйста, введите целое число:");
+            }
+        }
+    }
+
+    public class ConsoleOutputProvider : IOutputProvider
+    {
+        public void WriteMessage(string message) => Console.Write(message);
+        public void WriteLine(string message) => Console.WriteLine(message);
+    }
+
+   
+    // 4 logic
+   
+    public interface IGame
+    {
+        void Start();
+    }
+
+    public class GuessNumberGame : IGame
+    {
+        private readonly IGameSettings _settings;
+        private readonly INumberGenerator _numberGenerator;
+        private readonly IInputProvider _input;
+        private readonly IOutputProvider _output;
+
+        // Зависимости передаются через конструктор (DIP)
+        public GuessNumberGame(
+            IGameSettings settings,
+            INumberGenerator numberGenerator,
+            IInputProvider input,
+            IOutputProvider output)
+        {
+            _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+            _numberGenerator = numberGenerator ?? throw new ArgumentNullException(nameof(numberGenerator));
+            _input = input ?? throw new ArgumentNullException(nameof(input));
+            _output = output ?? throw new ArgumentNullException(nameof(output));
+        }
+
+        public void Start()
+        {
+            int secretNumber = _numberGenerator.Generate(_settings.MinNumber, _settings.MaxNumber);
+            int attemptsLeft = _settings.MaxAttempts;
+
+            _output.WriteLine($"Я загадал число от {_settings.MinNumber} до {_settings.MaxNumber}.");
+            _output.WriteLine($"У тебя есть {attemptsLeft} попыток.\n");
+
+            while (attemptsLeft > 0)
+            {
+                _output.WriteMessage($"Осталось попыток: {attemptsLeft}. Твой вариант: ");
+                int guess = _input.ReadNumber();
+
+                if (guess == secretNumber)
+                {
+                    _output.WriteLine("\nПоздравляю! Ты угадал число!");
+                    return;
+                }
+
+                if (guess < secretNumber)
+                    _output.WriteLine("Загаданное число БОЛЬШЕ.");
+                else
+                    _output.WriteLine("Загаданное число МЕНЬШЕ.");
+
+                attemptsLeft--;
+            }
+
+            _output.WriteLine($"\nПопытки закончились. Я загадал число {secretNumber}.");
+        }
+    }
+
+    
+    // 5 Точка входа
     
     class Program
     {
         static void Main(string[] args)
         {
-            Console.WriteLine("=== Демонстрация паттерна «Прототип» ===\n");
+            // Все зависимости создаём здесь и передаём в игру (Composition Root)
+            IGameSettings settings = new GameSettings(minNumber: 1, maxNumber: 100, maxAttempts: 7);
+            INumberGenerator generator = new RandomNumberGenerator();
+            IInputProvider input = new ConsoleInputProvider();
+            IOutputProvider output = new ConsoleOutputProvider();
 
-           
-            Puppy original = new Puppy("Бобик", 1, true, "Корги", 95);
-            Console.WriteLine("Оригинал:");
-            Console.WriteLine(original);
-            Console.WriteLine();
-
-            // Клонирование через IMyCloneable
-            Puppy cloneMy = ((IMyCloneable<Puppy>)original).Clone();
-            Console.WriteLine("Клон через IMyCloneable<Puppy>:");
-            Console.WriteLine(cloneMy);
-            Console.WriteLine();
-
-            // Клонирование через ICloneable
-            Puppy cloneStd = (Puppy)((ICloneable)original).Clone();
-            Console.WriteLine("Клон через ICloneable:");
-            Console.WriteLine(cloneStd);
-            Console.WriteLine();
-
-            // Проверка на разность
-            Console.WriteLine("=== Проверка независимости объектов ===");
-            Console.WriteLine($"original == cloneMy ? {ReferenceEquals(original, cloneMy)}");
-            Console.WriteLine($"original == cloneStd ? {ReferenceEquals(original, cloneStd)}");
-            Console.WriteLine();
-
-            // Изменяем клон и убеждаемся, что оригинал не изменился
-            cloneMy.Name = "Шарик";
-            cloneMy.EnergyLevel = 50;
-            cloneMy.Breed = "Лабрадор";
-
-            Console.WriteLine("После изменения клона:");
-            Console.WriteLine("Оригинал: " + original);
-            Console.WriteLine("Клон:     " + cloneMy);
-            Console.WriteLine();
-
-            // Тест полиморфного клонирования
-            Console.WriteLine("=== Полиморфное клонирование ===");
-            Animal animalRef = original;
-            Animal polyClone = animalRef.Clone();
-            Console.WriteLine("Клон через Animal.Clone():");
-            Console.WriteLine(polyClone);
-            Console.WriteLine($"Тип клона: {polyClone.GetType().Name}");
+            IGame game = new GuessNumberGame(settings, generator, input, output);
+            game.Start();
         }
     }
 }
