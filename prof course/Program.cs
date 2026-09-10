@@ -1,209 +1,178 @@
 ﻿using System;
+using System.Diagnostics;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
 
-namespace PrototypePattern
+namespace SerializationHomework
 {
-    
-    // 1. Пользовательский генерик-интерфейс IMyCloneable
-    
-    public interface IMyCloneable<T>
+    // Сериализуемый класс
+    public class F
     {
-        T Clone();
+        public int i1, i2, i3, i4, i5;
+
+        public static F Get() => new F { i1 = 1, i2 = 2, i3 = 3, i4 = 4, i5 = 5 };
     }
 
-   
-    // 2. Базовый класс Animal
-    
-    public class Animal : IMyCloneable<Animal>, ICloneable
-    {
-        public string Name { get; set; }
-        public int Age { get; set; }
-
-        public Animal(string name, int age)
-        {
-            Name = name;
-            Age = age;
-        }
-
-       
-        protected Animal(Animal other)
-        {
-            Name = other.Name;
-            Age = other.Age;
-        }
-
-        public virtual Animal Clone()
-        {
-            return new Animal(this);
-        }
-
-        
-        object ICloneable.Clone()
-        {
-            return Clone();
-        }
-
-        public override string ToString()
-        {
-            return $"Animal: Name={Name}, Age={Age}";
-        }
-    }
-
-    
-    //3. Mammal ( от Animal)
-   
-    public class Mammal : Animal, IMyCloneable<Mammal>
-    {
-        public bool HasFur { get; set; }
-
-        public Mammal(string name, int age, bool hasFur)
-            : base(name, age)
-        {
-            HasFur = hasFur;
-        }
-
-        protected Mammal(Mammal other)
-            : base(other) 
-        {
-            HasFur = other.HasFur;
-        }
-
-        public override Animal Clone()
-        {
-            return new Mammal(this);
-        }
-
-        
-        Mammal IMyCloneable<Mammal>.Clone()
-        {
-            return new Mammal(this);
-        }
-
-        public override string ToString()
-        {
-            return $"Mammal: Name={Name}, Age={Age}, HasFur={HasFur}";
-        }
-    }
-
-    
-    // 4. Dog (от Mammal)
-    
-    public class Dog : Mammal, IMyCloneable<Dog>
-    {
-        public string Breed { get; set; }
-
-        public Dog(string name, int age, bool hasFur, string breed)
-            : base(name, age, hasFur)
-        {
-            Breed = breed;
-        }
-
-        protected Dog(Dog other)
-            : base(other) 
-        {
-            Breed = other.Breed;
-        }
-
-        public override Animal Clone()
-        {
-            return new Dog(this);
-        }
-
-        Dog IMyCloneable<Dog>.Clone()
-        {
-            return new Dog(this);
-        }
-
-        public override string ToString()
-        {
-            return $"Dog: Name={Name}, Age={Age}, HasFur={HasFur}, Breed={Breed}";
-        }
-    }
-
-    
-    // 5. Puppy (от Dog)
-   
-    public class Puppy : Dog, IMyCloneable<Puppy>
-    {
-        public int EnergyLevel { get; set; }
-
-        public Puppy(string name, int age, bool hasFur, string breed, int energyLevel)
-            : base(name, age, hasFur, breed)
-        {
-            EnergyLevel = energyLevel;
-        }
-
-        protected Puppy(Puppy other)
-            : base(other) 
-        {
-            EnergyLevel = other.EnergyLevel;
-        }
-
-        public override Animal Clone()
-        {
-            return new Puppy(this);
-        }
-
-        Puppy IMyCloneable<Puppy>.Clone()
-        {
-            return new Puppy(this);
-        }
-
-        public override string ToString()
-        {
-            return $"Puppy: Name={Name}, Age={Age}, HasFur={HasFur}, Breed={Breed}, EnergyLevel={EnergyLevel}";
-        }
-    }
-
-   
-    // 6. Демонстрация и тесты
-    
     class Program
     {
+        
+        public static string MySerialize(object obj)
+        {
+            if (obj == null) return string.Empty;
+
+            var type = obj.GetType();
+            var sb = new StringBuilder();
+
+            //публичные поля
+            foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
+            {
+                var value = field.GetValue(obj);
+                sb.Append(field.Name).Append('=').Append(value).Append(';');
+            }
+
+            // unused
+            // foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            // {
+            //     if (prop.CanRead)
+            //         sb.Append(prop.Name).Append('=').Append(prop.GetValue(obj)).Append(';');
+            // }
+
+            return sb.ToString().TrimEnd(';');
+        }
+
+        
+        public static T MyDeserialize<T>(string data) where T : new()
+        {
+            var obj = new T();
+            var type = typeof(T);
+
+            if (string.IsNullOrWhiteSpace(data))
+                return obj;
+
+            var pairs = data.Split(';', StringSplitOptions.RemoveEmptyEntries);
+
+            foreach (var pair in pairs)
+            {
+                var parts = pair.Split('=', 2);
+                if (parts.Length != 2) continue;
+
+                string name = parts[0].Trim();
+                string valueStr = parts[1].Trim();
+
+                var field = type.GetField(name, BindingFlags.Public | BindingFlags.Instance);
+                if (field != null)
+                {
+                    object? value = Convert.ChangeType(valueStr, field.FieldType);
+                    field.SetValue(obj, value);
+                }
+            }
+
+            return obj;
+        }
+
         static void Main(string[] args)
         {
-            Console.WriteLine("=== Демонстрация паттерна «Прототип» ===\n");
+            const int Iterations = 10000; // можно поставить 1000 / 10000 / 100000
 
+            F original = F.Get();
+
+            Console.WriteLine("=== Сериализация / Десериализация ===\n");
+            Console.WriteLine($"Сериализуемый класс: class F {{ int i1, i2, i3, i4, i5; }}");
+            Console.WriteLine($"Количество итераций: {Iterations}\n");
+
+
+            // 1. Моя serialize
+
+            string mySerialized = "";
+            var sw = Stopwatch.StartNew();
+
+            for (int i = 0; i < Iterations; i++)
+            {
+                mySerialized = MySerialize(original);
+            }
+
+            sw.Stop();
+            long mySerializeMs = sw.ElapsedMilliseconds;
+
+            Console.WriteLine("Мой Reflection (сериализация):");
+            Console.WriteLine($"Полученная строка: {mySerialized}");
+            Console.WriteLine($"Время на сериализацию = {mySerializeMs} мс\n");
+
+
+            // 2. Мой decerialize 
+
+            F myDeserialized = null!;
+            sw.Restart();
+
+            for (int i = 0; i < Iterations; i++)
+            {
+                myDeserialized = MyDeserialize<F>(mySerialized);
+            }
+
+            sw.Stop();
+            long myDeserializeMs = sw.ElapsedMilliseconds;
+
+            Console.WriteLine("Мой Reflection (десериализация):");
+            Console.WriteLine($"Результат: i1={myDeserialized.i1}, i2={myDeserialized.i2}, i3={myDeserialized.i3}, i4={myDeserialized.i4}, i5={myDeserialized.i5}");
+            Console.WriteLine($"Время на десериализацию = {myDeserializeMs} мс\n");
+
+            
+            // 3. Стандартный механизм
+            
+            string jsonSerialized = "";
+            sw.Restart();
+
+            for (int i = 0; i < Iterations; i++)
+            {
+                jsonSerialized = JsonSerializer.Serialize(original);
+            }
+
+            sw.Stop();
+            long jsonSerializeMs = sw.ElapsedMilliseconds;
+
+            Console.WriteLine("System.Text.Json (сериализация):");
+            Console.WriteLine($"Полученная строка: {jsonSerialized}");
+            Console.WriteLine($"Время на сериализацию = {jsonSerializeMs} мс\n");
+
+            // Десериализация JSON
+            F jsonDeserialized = null!;
+            sw.Restart();
+
+            for (int i = 0; i < Iterations; i++)
+            {
+                jsonDeserialized = JsonSerializer.Deserialize<F>(jsonSerialized)!;
+            }
+
+            sw.Stop();
+            long jsonDeserializeMs = sw.ElapsedMilliseconds;
+
+            Console.WriteLine("System.Text.Json (десериализация):");
+            Console.WriteLine($"Результат: i1={jsonDeserialized.i1}, i2={jsonDeserialized.i2}, i3={jsonDeserialized.i3}, i4={jsonDeserialized.i4}, i5={jsonDeserialized.i5}");
+            Console.WriteLine($"Время на десериализацию = {jsonDeserializeMs} мс\n");
+
+            
+            // 4. Замер времени вывода
            
-            Puppy original = new Puppy("Бобик", 1, true, "Корги", 95);
-            Console.WriteLine("Оригинал:");
-            Console.WriteLine(original);
-            Console.WriteLine();
+            sw.Restart();
+            Console.WriteLine("Тестовый вывод текста в консоль для замера времени");
+            sw.Stop();
+            Console.WriteLine($"Время на вывод текста в консоль = {sw.ElapsedMilliseconds} мс\n");
 
-            // Клонирование через IMyCloneable
-            Puppy cloneMy = ((IMyCloneable<Puppy>)original).Clone();
-            Console.WriteLine("Клон через IMyCloneable<Puppy>:");
-            Console.WriteLine(cloneMy);
-            Console.WriteLine();
-
-            // Клонирование через ICloneable
-            Puppy cloneStd = (Puppy)((ICloneable)original).Clone();
-            Console.WriteLine("Клон через ICloneable:");
-            Console.WriteLine(cloneStd);
-            Console.WriteLine();
-
-            // Проверка на разность
-            Console.WriteLine("=== Проверка независимости объектов ===");
-            Console.WriteLine($"original == cloneMy ? {ReferenceEquals(original, cloneMy)}");
-            Console.WriteLine($"original == cloneStd ? {ReferenceEquals(original, cloneStd)}");
-            Console.WriteLine();
-
-            // Изменяем клон и убеждаемся, что оригинал не изменился
-            cloneMy.Name = "Шарик";
-            cloneMy.EnergyLevel = 50;
-            cloneMy.Breed = "Лабрадор";
-
-            Console.WriteLine("После изменения клона:");
-            Console.WriteLine("Оригинал: " + original);
-            Console.WriteLine("Клон:     " + cloneMy);
-            Console.WriteLine();
-
-            // Тест полиморфного клонирования
-            Console.WriteLine("=== Полиморфное клонирование ===");
-            Animal animalRef = original;
-            Animal polyClone = animalRef.Clone();
-            Console.WriteLine("Клон через Animal.Clone():");
-            Console.WriteLine(polyClone);
-            Console.WriteLine($"Тип клона: {polyClone.GetType().Name}");
+            
+            // Итоговый блок 
+            
+            Console.WriteLine("========== РЕЗУЛЬТАТ ДЛЯ ОТПРАВКИ ==========");
+            Console.WriteLine($"Сериализуемый класс: class F {{ int i1, i2, i3, i4, i5; }}");
+            Console.WriteLine($"код сериализации-десериализации: Reflection (поля через GetFields/SetValue)");
+            Console.WriteLine($"количество замеров: {Iterations} итераций");
+            Console.WriteLine($"мой рефлекшен:");
+            Console.WriteLine($"Время на сериализацию = {mySerializeMs} мс");
+            Console.WriteLine($"Время на десериализацию = {myDeserializeMs} мс");
+            Console.WriteLine($"стандартный механизм (System.Text.Json):");
+            Console.WriteLine($"Время на сериализацию = {jsonSerializeMs} мс");
+            Console.WriteLine($"Время на десериализацию = {jsonDeserializeMs} мс");
+            Console.WriteLine("============================================");
         }
     }
 }
