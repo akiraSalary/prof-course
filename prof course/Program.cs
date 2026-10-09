@@ -1,178 +1,177 @@
 ﻿using System;
-using System.Diagnostics;
-using System.Reflection;
-using System.Text;
-using System.Text.Json;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 
-namespace SerializationHomework
+namespace DelegatesAndEvents
 {
-    // Сериализуемый класс
-    public class F
+    
+    // 1 Метод GetMax
+    
+    public static class CollectionExtensions
     {
-        public int i1, i2, i3, i4, i5;
-
-        public static F Get() => new F { i1 = 1, i2 = 2, i3 = 3, i4 = 4, i5 = 5 };
-    }
-
-    class Program
-    {
-        
-        public static string MySerialize(object obj)
+        public static T GetMax<T>(this IEnumerable<T> collection, Func<T, float> convertToNumber)
+            where T : class
         {
-            if (obj == null) return string.Empty;
+            if (collection == null)
+                throw new ArgumentNullException(nameof(collection));
+            if (convertToNumber == null)
+                throw new ArgumentNullException(nameof(convertToNumber));
 
-            var type = obj.GetType();
-            var sb = new StringBuilder();
+            T maxItem = null;
+            float maxValue = float.MinValue;
+            bool hasItems = false;
 
-            //публичные поля
-            foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
+            foreach (var item in collection)
             {
-                var value = field.GetValue(obj);
-                sb.Append(field.Name).Append('=').Append(value).Append(';');
-            }
+                if (item == null) continue;
 
-            // unused
-            // foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
-            // {
-            //     if (prop.CanRead)
-            //         sb.Append(prop.Name).Append('=').Append(prop.GetValue(obj)).Append(';');
-            // }
-
-            return sb.ToString().TrimEnd(';');
-        }
-
-        
-        public static T MyDeserialize<T>(string data) where T : new()
-        {
-            var obj = new T();
-            var type = typeof(T);
-
-            if (string.IsNullOrWhiteSpace(data))
-                return obj;
-
-            var pairs = data.Split(';', StringSplitOptions.RemoveEmptyEntries);
-
-            foreach (var pair in pairs)
-            {
-                var parts = pair.Split('=', 2);
-                if (parts.Length != 2) continue;
-
-                string name = parts[0].Trim();
-                string valueStr = parts[1].Trim();
-
-                var field = type.GetField(name, BindingFlags.Public | BindingFlags.Instance);
-                if (field != null)
+                float value = convertToNumber(item);
+                if (!hasItems || value > maxValue)
                 {
-                    object? value = Convert.ChangeType(valueStr, field.FieldType);
-                    field.SetValue(obj, value);
+                    maxValue = value;
+                    maxItem = item;
+                    hasItems = true;
                 }
             }
 
-            return obj;
+            return maxItem;
+        }
+    }
+
+   
+    // 2-4 События +args + cancellation
+    
+    public class FileArgs : EventArgs
+    {
+        public string FileName { get; }
+        public bool Cancel { get; set; }  
+
+        public FileArgs(string fileName)
+        {
+            FileName = fileName;
+        }
+    }
+
+    public class FileSearcher
+    {
+      
+        public event EventHandler<FileArgs> FileFound;
+
+        public void Search(string directoryPath, bool recursive = false)
+        {
+            if (!Directory.Exists(directoryPath))
+            {
+                Console.WriteLine($"Каталог не найден: {directoryPath}");
+                return;
+            }
+
+            SearchInternal(directoryPath, recursive);
         }
 
+        private void SearchInternal(string directoryPath, bool recursive)
+        {
+            try
+            {
+                
+                foreach (string file in Directory.GetFiles(directoryPath))
+                {
+                    var args = new FileArgs(file);
+                    OnFileFound(args);
+
+                    
+                    if (args.Cancel)
+                    {
+                        Console.WriteLine(">>> Поиск отменён из обработчика события");
+                        return;
+                    }
+                }
+
+                
+                if (recursive)
+                {
+                    foreach (string dir in Directory.GetDirectories(directoryPath))
+                    {
+                        SearchInternal(dir, recursive);
+                    }
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine($"Нет доступа к папке: {directoryPath}");
+            }
+        }
+
+        protected virtual void OnFileFound(FileArgs e)
+        {
+            FileFound?.Invoke(this, e);
+        }
+    }
+
+    
+    // 5. workwork
+    
+    class Program
+    {
         static void Main(string[] args)
         {
-            const int Iterations = 10000; // можно поставить 1000 / 10000 / 100000
+            Console.WriteLine("=== Демонстрация делегатов и событий ===\n");
 
-            F original = F.Get();
+            //  1 max
+            Console.WriteLine("--- Поиск максимального элемента ---");
 
-            Console.WriteLine("=== Сериализация / Десериализация ===\n");
-            Console.WriteLine($"Сериализуемый класс: class F {{ int i1, i2, i3, i4, i5; }}");
-            Console.WriteLine($"Количество итераций: {Iterations}\n");
-
-
-            // 1. Моя serialize
-
-            string mySerialized = "";
-            var sw = Stopwatch.StartNew();
-
-            for (int i = 0; i < Iterations; i++)
+            var people = new List<Person>
             {
-                mySerialized = MySerialize(original);
-            }
+                new Person("Анна", 25),
+                new Person("Борис", 42),
+                new Person("Виктор", 31),
+                new Person("Галина", 19)
+            };
 
-            sw.Stop();
-            long mySerializeMs = sw.ElapsedMilliseconds;
+            
+            Person oldest = people.GetMax(p => p.Age);
 
-            Console.WriteLine("Мой Reflection (сериализация):");
-            Console.WriteLine($"Полученная строка: {mySerialized}");
-            Console.WriteLine($"Время на сериализацию = {mySerializeMs} мс\n");
+            Console.WriteLine($"Самый старший: {oldest?.Name}, возраст {oldest?.Age}");
+            Console.WriteLine();
 
+            
+            Console.WriteLine("--- Обход каталога с событиями ---");
 
-            // 2. Мой decerialize 
+            var searcher = new FileSearcher();
 
-            F myDeserialized = null!;
-            sw.Restart();
-
-            for (int i = 0; i < Iterations; i++)
+            // wow
+            searcher.FileFound += (sender, e) =>
             {
-                myDeserialized = MyDeserialize<F>(mySerialized);
-            }
+                Console.WriteLine($"Найден файл: {e.FileName}");
 
-            sw.Stop();
-            long myDeserializeMs = sw.ElapsedMilliseconds;
+                // vremenno primer
+                if (e.FileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine(">>> Обнаружен .txt файл — отменяем дальнейший поиск");
+                    e.Cancel = true;
+                }
+            };
 
-            Console.WriteLine("Мой Reflection (десериализация):");
-            Console.WriteLine($"Результат: i1={myDeserialized.i1}, i2={myDeserialized.i2}, i3={myDeserialized.i3}, i4={myDeserialized.i4}, i5={myDeserialized.i5}");
-            Console.WriteLine($"Время на десериализацию = {myDeserializeMs} мс\n");
+            // v etoi papke
+            string path = Directory.GetCurrentDirectory();
+            Console.WriteLine($"Ищем файлы в: {path}\n");
 
-            
-            // 3. Стандартный механизм
-            
-            string jsonSerialized = "";
-            sw.Restart();
+            searcher.Search(path, recursive: false);
 
-            for (int i = 0; i < Iterations; i++)
-            {
-                jsonSerialized = JsonSerializer.Serialize(original);
-            }
+            Console.WriteLine("\nГотово.");
+        }
+    }
 
-            sw.Stop();
-            long jsonSerializeMs = sw.ElapsedMilliseconds;
+    // help
+    public class Person
+    {
+        public string Name { get; }
+        public int Age { get; }
 
-            Console.WriteLine("System.Text.Json (сериализация):");
-            Console.WriteLine($"Полученная строка: {jsonSerialized}");
-            Console.WriteLine($"Время на сериализацию = {jsonSerializeMs} мс\n");
-
-            // Десериализация JSON
-            F jsonDeserialized = null!;
-            sw.Restart();
-
-            for (int i = 0; i < Iterations; i++)
-            {
-                jsonDeserialized = JsonSerializer.Deserialize<F>(jsonSerialized)!;
-            }
-
-            sw.Stop();
-            long jsonDeserializeMs = sw.ElapsedMilliseconds;
-
-            Console.WriteLine("System.Text.Json (десериализация):");
-            Console.WriteLine($"Результат: i1={jsonDeserialized.i1}, i2={jsonDeserialized.i2}, i3={jsonDeserialized.i3}, i4={jsonDeserialized.i4}, i5={jsonDeserialized.i5}");
-            Console.WriteLine($"Время на десериализацию = {jsonDeserializeMs} мс\n");
-
-            
-            // 4. Замер времени вывода
-           
-            sw.Restart();
-            Console.WriteLine("Тестовый вывод текста в консоль для замера времени");
-            sw.Stop();
-            Console.WriteLine($"Время на вывод текста в консоль = {sw.ElapsedMilliseconds} мс\n");
-
-            
-            // Итоговый блок 
-            
-            Console.WriteLine("========== РЕЗУЛЬТАТ ДЛЯ ОТПРАВКИ ==========");
-            Console.WriteLine($"Сериализуемый класс: class F {{ int i1, i2, i3, i4, i5; }}");
-            Console.WriteLine($"код сериализации-десериализации: Reflection (поля через GetFields/SetValue)");
-            Console.WriteLine($"количество замеров: {Iterations} итераций");
-            Console.WriteLine($"мой рефлекшен:");
-            Console.WriteLine($"Время на сериализацию = {mySerializeMs} мс");
-            Console.WriteLine($"Время на десериализацию = {myDeserializeMs} мс");
-            Console.WriteLine($"стандартный механизм (System.Text.Json):");
-            Console.WriteLine($"Время на сериализацию = {jsonSerializeMs} мс");
-            Console.WriteLine($"Время на десериализацию = {jsonDeserializeMs} мс");
-            Console.WriteLine("============================================");
+        public Person(string name, int age)
+        {
+            Name = name;
+            Age = age;
         }
     }
 }
